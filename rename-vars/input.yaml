@@ -1,0 +1,178 @@
+tosca_definitions_version: tosca_2_0
+artifact_types:
+  javaArchive:
+    description: "Java Archive artifact type"
+    mime_type: application/java-archive
+    file_ext: [jar]
+    properties:
+      id:
+        type: string
+interface_types:
+  Standard:
+    description: Standard interface with common lifecycle operations
+    operations:
+      backup:
+        description: Backup operation
+
+
+data_types:
+  PositiveInteger:
+    derived_from: integer
+    validation: {$greater_or_equal: [$value, 1]}
+
+capability_types:
+  Host:
+    description: >-
+      Ability to host software.
+  Service:
+    description: >-
+      Ability to provide a service.
+
+relationship_types:
+  HostedOn:
+    description: >-
+      Relationship to a host.
+  ServedBy:
+    description: >-
+      Relationship to a server.
+node_types:
+  Maths:
+    properties:
+      integer-union:
+        type: list
+  Client:
+    requirements:
+      - service:
+          capability: Service
+          relationship: ServedBy
+  ClientSoftware:
+    requirements:
+      - host:
+          capability: Host
+          relationship: HostedOn
+      - service:
+          capability: Service
+          relationship: ServedBy
+          count_range: [1, 1]
+  Compute:
+    capabilities:
+      host:
+        type: Host
+    interfaces:
+      standard:
+        type: Standard 
+        operations:
+          backup:
+            description: Backup operation
+    properties:
+      integer-union:
+        type: list
+        required: false
+policy_types:
+  RandomNumberPolicy:
+    properties:
+      rnd:
+        type: integer
+group_types:
+  ComputeGroup:
+    description: Group of compute nodes
+
+
+
+repositories:
+  random_generator_repo:
+    description: Repository for random number generator implementation
+    url:
+
+imports:
+  - random_generator_repo
+
+functions:
+  sqrt:
+    signatures:
+      - arguments:
+          - type: integer
+            validation: {$greater_or_equal: [$value, 0]}
+        result:
+          type: float
+      # implementation: scripts/sqrt.py:sqrt_int
+    description: >
+      This is a square root function that defines two signatures:
+      the argument is either integer or float and the function
+      returns the square root as a float.
+
+
+service_template:
+  description: Service template for random number generation
+  inputs:
+    seed:
+      type: integer
+
+  node_templates:
+    my-maths:
+      type: Maths
+      properties:
+        integer-union: [1, 7]
+
+
+    software1:
+      type: ClientSoftware
+      requirements:
+        - host: compute1
+
+
+    software2:
+      type: ClientSoftware
+      requirements:
+        - host: compute2
+
+    compute1:
+      type: Compute
+      interfaces:
+        standard:
+          operations:
+            backup:
+              description: Backup operation
+
+    compute2:
+      type: Compute
+      properties:
+        integer-union: [3, 4, 9]
+
+      interfaces:
+        standard:
+          operations:
+            backup:
+              description: Backup operation
+          outputs:
+            server-address:
+              value: {$get_attribute: [SELF, integer-union]}
+
+  policies:
+    - random_number_policy:
+        type: RandomNumberPolicy
+        properties:
+          rnd: 10
+
+  relationship_templates:
+    generates_random_number:
+      type: HostedOn
+
+  substitution_mappings:
+    node_type: Client
+    requirements:
+      - service: [software1Changeme, service]
+      - service: [software2, service]
+
+  workflows:
+    backup:
+      # Workflows are made of steps
+      # The order of execution is a graph with sequential and parallel branches
+      steps:
+        notify_users:
+          # Each step targets a node template (or a relationship of that node template)
+          target: compute1
+          activities:
+            - call_operation: backup
+
+
